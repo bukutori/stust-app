@@ -1,177 +1,101 @@
-import React, { useState } from 'react';
-import {
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-  KeyboardAvoidingView,
-  Platform,
-  Alert,
-} from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Alert } from 'react-native';
+import LoginScreen, { UserAccount } from './src/screens/LoginScreen';
+import RegisterScreen, { NewUserPayload } from './src/screens/RegisterScreen';
+import MapScreen from './src/screens/MapScreen';
+import { localAuthStorage } from './src/storage/localAuthStorage';
+
+type ScreenRoute = 'login' | 'register' | 'map';
 
 export default function App() {
-  const [account, setAccount] = useState('');
-  const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-  const [errorMsg, setErrorMsg] = useState('');
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [route, setRoute] = useState<ScreenRoute>('login');
+  const [currentUser, setCurrentUser] = useState<UserAccount | null>(null);
+  const [registeredUsers, setRegisteredUsers] = useState<UserAccount[]>([]);
 
-  const handleLogin = () => {
-    const trimmedAccount = account.trim();
+  // 啟動時從本地端載入已註冊帳號與上次登入狀態
+  useEffect(() => {
+    (async () => {
+      const savedUsers = await localAuthStorage.loadRegisteredUsers();
+      const savedSession = await localAuthStorage.loadCurrentUser();
 
-    if (!trimmedAccount || !password) {
-      setErrorMsg('請輸入帳號與密碼');
+      setRegisteredUsers(savedUsers);
+      if (savedSession) {
+        setCurrentUser(savedSession);
+        setRoute('map');
+      }
+    })();
+  }, []);
+
+  const handleRegisterSuccess = async (newUser: NewUserPayload) => {
+    const idExists = registeredUsers.some(
+      (u) => u.userId.toLowerCase() === newUser.userId.toLowerCase()
+    );
+    const emailExists = registeredUsers.some(
+      (u) => u.email.toLowerCase() === newUser.email.toLowerCase()
+    );
+
+    if (idExists) {
+      Alert.alert('註冊失敗', '這個使用者 ID 已經被註冊過了，請換一個！');
       return;
     }
 
-    if (password.length < 6) {
-      setErrorMsg('密碼至少需要 6 個字元');
+    if (emailExists) {
+      Alert.alert('註冊失敗', '這個 Gmail 已經註冊過帳號了！');
       return;
     }
 
-    setErrorMsg('');
-    setIsSubmitting(true);
+    const updatedUsers = [...registeredUsers, newUser];
+    setRegisteredUsers(updatedUsers);
+    await localAuthStorage.saveRegisteredUsers(updatedUsers);
 
-    // 模擬登入請求（之後可替換成真實 API）
-    setTimeout(() => {
-      setIsSubmitting(false);
-      Alert.alert('登入成功', `歡迎回來，${trimmedAccount}！`);
-    }, 600);
+    Alert.alert(
+      '註冊成功',
+      `冒險者「${newUser.displayName} (@${newUser.userId})」已建立！現在可以使用名稱、ID 或 Gmail 登入。`,
+      [
+        {
+          text: '前往登入',
+          onPress: () => setRoute('login'),
+        },
+      ]
+    );
   };
 
+  const handleLoginSuccess = async (user: UserAccount) => {
+    setCurrentUser(user);
+    await localAuthStorage.saveCurrentUser(user);
+    setRoute('map');
+  };
+
+  const handleLogout = async () => {
+    setCurrentUser(null);
+    await localAuthStorage.saveCurrentUser(null);
+    setRoute('login');
+  };
+
+  if (route === 'register') {
+    return (
+      <RegisterScreen
+        onRegisterSuccess={handleRegisterSuccess}
+        onBackToLogin={() => setRoute('login')}
+      />
+    );
+  }
+
+  if (route === 'map' && currentUser) {
+    return (
+      <MapScreen
+        username={`${currentUser.displayName} (@${currentUser.userId})`}
+        avatarId={currentUser.avatarId}
+        onLogout={handleLogout}
+      />
+    );
+  }
+
   return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-    >
-      <View style={styles.card}>
-        <Text style={styles.title}>冒險者登入</Text>
-        <Text style={styles.subtitle}>輸入帳號密碼進入你的旅程</Text>
-
-        <Text style={styles.label}>帳號 / Email</Text>
-        <TextInput
-          style={styles.input}
-          placeholder="請輸入帳號或 Email"
-          value={account}
-          onChangeText={setAccount}
-          autoCapitalize="none"
-          keyboardType="email-address"
-        />
-
-        <Text style={styles.label}>密碼</Text>
-        <View style={styles.passwordRow}>
-          <TextInput
-            style={[styles.input, styles.passwordInput]}
-            placeholder="請輸入密碼（至少 6 碼）"
-            value={password}
-            onChangeText={setPassword}
-            secureTextEntry={!showPassword}
-            autoCapitalize="none"
-          />
-          <TouchableOpacity
-            style={styles.toggleBtn}
-            onPress={() => setShowPassword((prev) => !prev)}
-          >
-            <Text style={styles.toggleText}>{showPassword ? '隱藏' : '顯示'}</Text>
-          </TouchableOpacity>
-        </View>
-
-        {errorMsg ? <Text style={styles.errorText}>{errorMsg}</Text> : null}
-
-        <TouchableOpacity
-          style={[styles.loginBtn, isSubmitting && styles.loginBtnDisabled]}
-          onPress={handleLogin}
-          disabled={isSubmitting}
-        >
-          <Text style={styles.loginBtnText}>
-            {isSubmitting ? '登入中...' : '開始登入'}
-          </Text>
-        </TouchableOpacity>
-      </View>
-    </KeyboardAvoidingView>
+    <LoginScreen
+      registeredUsers={registeredUsers}
+      onLoginSuccess={handleLoginSuccess}
+      onGoToRegister={() => setRoute('register')}
+    />
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#121622',
-    justifyContent: 'center',
-    padding: 20,
-  },
-  card: {
-    backgroundColor: '#1E2538',
-    borderRadius: 16,
-    padding: 24,
-  },
-  title: {
-    fontSize: 26,
-    fontWeight: '700',
-    color: '#F8FAFC',
-    marginBottom: 6,
-  },
-  subtitle: {
-    fontSize: 14,
-    color: '#94A3B8',
-    marginBottom: 20,
-  },
-  label: {
-    fontSize: 14,
-    color: '#E2E8F0',
-    marginBottom: 6,
-    fontWeight: '600',
-  },
-  input: {
-    backgroundColor: '#0F172A',
-    color: '#F8FAFC',
-    borderWidth: 1,
-    borderColor: '#334155',
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 15,
-    marginBottom: 14,
-  },
-  passwordRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 14,
-  },
-  passwordInput: {
-    flex: 1,
-    marginBottom: 0,
-    marginRight: 10,
-  },
-  toggleBtn: {
-    backgroundColor: '#334155',
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    borderRadius: 10,
-  },
-  toggleText: {
-    color: '#F8FAFC',
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  errorText: {
-    color: '#F87171',
-    fontSize: 13,
-    marginBottom: 12,
-  },
-  loginBtn: {
-    backgroundColor: '#3B82F6',
-    paddingVertical: 14,
-    borderRadius: 12,
-    alignItems: 'center',
-    marginTop: 4,
-  },
-  loginBtnDisabled: {
-    opacity: 0.6,
-  },
-  loginBtnText: {
-    color: '#FFFFFF',
-    fontSize: 16,
-    fontWeight: '700',
-  },
-});
