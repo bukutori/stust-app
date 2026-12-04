@@ -1,18 +1,23 @@
 import React, { useEffect, useState } from 'react';
-import { Alert } from 'react-native';
+import { Alert, View, ActivityIndicator } from 'react-native';
+import { useFonts, DotGothic16_400Regular } from '@expo-google-fonts/dotgothic16';
 import LoginScreen, { UserAccount } from './src/screens/LoginScreen';
 import RegisterScreen, { NewUserPayload } from './src/screens/RegisterScreen';
 import MapScreen from './src/screens/MapScreen';
+import PlayerProfileScreen from './src/screens/PlayerProfileScreen';
 import { localAuthStorage } from './src/storage/localAuthStorage';
 
-type ScreenRoute = 'login' | 'register' | 'map';
+type ScreenRoute = 'login' | 'register' | 'map' | 'profile';
 
 export default function App() {
+  const [fontsLoaded] = useFonts({
+    DotGothic16_400Regular,
+  });
+
   const [route, setRoute] = useState<ScreenRoute>('login');
   const [currentUser, setCurrentUser] = useState<UserAccount | null>(null);
   const [registeredUsers, setRegisteredUsers] = useState<UserAccount[]>([]);
 
-  // 啟動時從本地端載入已註冊帳號與上次登入狀態
   useEffect(() => {
     (async () => {
       const savedUsers = await localAuthStorage.loadRegisteredUsers();
@@ -25,6 +30,14 @@ export default function App() {
       }
     })();
   }, []);
+
+  if (!fontsLoaded) {
+    return (
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#EAE4D3' }}>
+        <ActivityIndicator size="large" color="#1E2229" />
+      </View>
+    );
+  }
 
   const handleRegisterSuccess = async (newUser: NewUserPayload) => {
     const idExists = registeredUsers.some(
@@ -81,11 +94,23 @@ export default function App() {
     );
   }
 
+  if (route === 'profile' && currentUser) {
+    return (
+      <PlayerProfileScreen
+        username={`${currentUser.displayName} (@${currentUser.userId})`}
+        avatarId={currentUser.avatarId}
+        onBackToMap={() => setRoute('map')}
+        onLogout={handleLogout}
+      />
+    );
+  }
+
   if (route === 'map' && currentUser) {
     return (
       <MapScreen
         username={`${currentUser.displayName} (@${currentUser.userId})`}
         avatarId={currentUser.avatarId}
+        onOpenProfile={() => setRoute('profile')}
         onLogout={handleLogout}
       />
     );

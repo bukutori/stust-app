@@ -17,14 +17,22 @@ import { getAvatarImageSource } from './RegisterScreen';
 interface MapScreenProps {
   username: string;
   avatarId?: AvatarId;
+  onOpenProfile: () => void;
   onLogout: () => void;
 }
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
-// 確保舞台基準在各種手機比例下都足夠大，不會在縮小或拖曳時露底色
-const MAP_STAGE_WIDTH = Math.max(SCREEN_WIDTH * 3.0, SCREEN_HEIGHT * 1.15);
-const MAP_STAGE_HEIGHT = MAP_STAGE_WIDTH;
+// 地圖原始比例 960 x 1800（寬 : 高 = 8 : 15）
+const MAP_ASPECT_RATIO = 960 / 1800;
+
+// 以「寬度至少蓋滿螢幕、高度也至少蓋滿螢幕」為基準放大，保留 960x1800 直向比例
+const BASE_WIDTH_FOR_COVER = Math.max(
+  SCREEN_WIDTH * 1.4,
+  SCREEN_HEIGHT * MAP_ASPECT_RATIO * 1.4
+);
+const MAP_STAGE_WIDTH = BASE_WIDTH_FOR_COVER;
+const MAP_STAGE_HEIGHT = MAP_STAGE_WIDTH / MAP_ASPECT_RATIO;
 
 // 縮放上限；下限會動態確保「寬高都 >= 全螢幕」
 const USER_MIN_SCALE = 1.0;
@@ -45,6 +53,7 @@ function getTouchDistance(
 export default function MapScreen({
   username,
   avatarId,
+  onOpenProfile,
   onLogout,
 }: MapScreenProps) {
   const scaleAnim = useRef(new Animated.Value(1)).current;
@@ -71,7 +80,7 @@ export default function MapScreen({
     return Math.min(MAX_SCALE, Math.max(USER_MIN_SCALE, coverMinScale));
   };
 
-  // 讓地圖四邊緊貼全螢幕邊界
+  // 依照長形地圖（960x1800）縮放後的實際寬高計算可拖曳邊界
   const getPanBounds = (scale: number) => {
     const scaledWidth = MAP_STAGE_WIDTH * scale;
     const scaledHeight = MAP_STAGE_HEIGHT * scale;
@@ -97,7 +106,6 @@ export default function MapScreen({
     panAnim.setValue({ x: clampedX, y: clampedY });
     setDisplayScale(Number(clampedScale.toFixed(1)));
 
-    // 只要有明顯偏離中心，就標記為偏離，方便提示或突顯「回到位置」按鈕
     const movedEnough = Math.hypot(clampedX, clampedY) > 12;
     setIsOffCenter(movedEnough);
   };
@@ -234,9 +242,9 @@ export default function MapScreen({
           ]}
         >
           <Image
-            source={require('../../assets/stust-map-2x.png')}
+            source={require('../../assets/stust-map-2.png')}
             style={styles.mapImage}
-            resizeMode="cover"
+            resizeMode="stretch"
           />
 
           {/* 人物固定在地圖正中心（50%, 50%），免 GPS */}
@@ -277,9 +285,7 @@ export default function MapScreen({
             <TouchableOpacity
               style={styles.mainAvatarCircle}
               activeOpacity={0.85}
-              onPress={() => {
-                // 之後可接角色狀態 / 探索進度彈窗
-              }}
+              onPress={onOpenProfile}
             >
               <Image
                 source={getAvatarImageSource(avatarId)}
