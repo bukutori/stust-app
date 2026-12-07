@@ -1,13 +1,20 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Alert, View, ActivityIndicator } from 'react-native';
 import { useFonts, DotGothic16_400Regular } from '@expo-google-fonts/dotgothic16';
+import { Accelerometer } from 'expo-sensors';
 import LoginScreen, { UserAccount } from './src/screens/LoginScreen';
 import RegisterScreen, { NewUserPayload } from './src/screens/RegisterScreen';
 import MapScreen from './src/screens/MapScreen';
 import PlayerProfileScreen from './src/screens/PlayerProfileScreen';
+import BackpackScreen, { CapturedPhoto } from './src/screens/BackpackScreen';
 import { localAuthStorage } from './src/storage/localAuthStorage';
+import {
+  dailyStepsStorage,
+  getLocalDateKey,
+} from './src/storage/dailyStepsStorage';
+import { photoStorage } from './src/storage/photoStorage';
 
-type ScreenRoute = 'login' | 'register' | 'map' | 'profile';
+type ScreenRoute = 'login' | 'register' | 'map' | 'profile' | 'backpack';
 
 export default function App() {
   const [fontsLoaded] = useFonts({
@@ -18,23 +25,135 @@ export default function App() {
   const [currentUser, setCurrentUser] = useState<UserAccount | null>(null);
   const [registeredUsers, setRegisteredUsers] = useState<UserAccount[]>([]);
 
+  // 步數與感測器狀態
+  const [steps, setSteps] = useState<number>(0);
+  const [isPedometerAvailable, setIsPedometerAvailable] =
+    useState<boolean>(false);
+  const stepsRef = useRef<number>(0);
+  const activeDateKeyRef = useRef<string>(getLocalDateKey());
+  const currentUserRef = useRef<UserAccount | null>(null);
+  currentUserRef.current = currentUser;
+
+  // 拍下的相簿照片列表
+  const [capturedPhotos, setCapturedPhotos] = useState<CapturedPhoto[]>([]);
+
+  const syncStepsState = (nextSteps: number, persist: boolean = false) => {
+    const safeSteps = Math.max(0, Math.floor(nextSteps));
+    stepsRef.current = safeSteps;
+    setSteps(safeSteps);
+    const activeUser = currentUserRef.current;
+    if (persist && activeUser) {
+      void dailyStepsStorage.saveTodaySteps(activeUser.userId, safeSteps);
+    }
+  };
+
+  // 啟動時從本地端載入已註冊帳號、上次登入狀態、該帳號今日步數與相簿照片
   useEffect(() => {
     (async () => {
       const savedUsers = await localAuthStorage.loadRegisteredUsers();
       const savedSession = await localAuthStorage.loadCurrentUser();
+      const todayKey = getLocalDateKey();
+      activeDateKeyRef.current = todayKey;
 
       setRegisteredUsers(savedUsers);
       if (savedSession) {
+        const loadedSteps = await dailyStepsStorage.loadTodaySteps(
+          savedSession.userId
+        );
+        const loadedPhotos = await photoStorage.loadUserPhotos(
+          savedSession.userId
+        );
+        syncStepsState(loadedSteps, false);
+        setCapturedPhotos(loadedPhotos);
         setCurrentUser(savedSession);
+        currentUserRef.current = savedSession;
         setRoute('map');
+      } else {
+        syncStepsState(0, false);
+        setCapturedPhotos([]);
       }
     })();
   }, []);
 
+  // 前景定時檢查是否跨日（依目前登入帳號各自歸零重算）
+  useEffect(() => {
+    if (!currentUser) return;
+    const userId = currentUser.userId;
+
+    const timer = setInterval(() => {
+      const nowKey = getLocalDateKey();
+      if (nowKey !== activeDateKeyRef.current) {
+        activeDateKeyRef.current = nowKey;
+        syncStepsState(0, false);
+        void dailyStepsStorage.saveTodaySteps(userId, 0);
+      }
+    }, 30000);
+
+    return () => clearInterval(timer);
+  }, [currentUser]);
+
+  // 透過加速度計偵測走動／晃動起伏來更新步數（方便在 Expo Go 實測）
+  useEffect(() => {
+    if (!currentUser) return;
+    const userId = currentUser.userId;
+
+    let isMounted = true;
+    let lastStepTime = 0;
+
+    Accelerometer.setUpdateInterval(100);
+
+    (async () => {
+      try {
+        const available = await Accelerometer.isAvailableAsync();
+        if (isMounted) {
+          setIsPedometerAvailable(available);
+        }
+      } catch {
+        if (isMounted) {
+          setIsPedometerAvailable(false);
+        }
+      }
+    })();
+
+    const subscription = Accelerometer.addListener(({ x, y, z }) => {
+      const magnitude = Math.sqrt(x * x + y * y + z * z);
+      const deltaG = Math.abs(magnitude - 1);
+      const now = Date.now();
+
+      if (deltaG > 0.28 && now - lastStepTime > 350) {
+        lastStepTime = now;
+
+        const nowKey = getLocalDateKey();
+        if (nowKey !== activeDateKeyRef.current) {
+          activeDateKeyRef.current = nowKey;
+          syncStepsState(1, false);
+          void dailyStepsStorage.saveTodaySteps(userId, 1);
+          return;
+        }
+
+        const nextSteps = stepsRef.current + 1;
+        syncStepsState(nextSteps, false);
+        void dailyStepsStorage.saveTodaySteps(userId, nextSteps);
+      }
+    });
+
+    return () => {
+      isMounted = false;
+      subscription.remove();
+    };
+  }, [currentUser]);
+
   if (!fontsLoaded) {
     return (
-      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#EAE4D3' }}>
-        <ActivityIndicator size="large" color="#1E2229" />
+      <View
+        style={{
+          flex: 1,
+          justifyContent: 'center',
+          alignItems: 'center',
+          backgroundColor: '#ECEEF2',
+        }}
+      >
+        <ActivityIndicator size="large" color="#2E3440" />
       </View>
     );
   }
@@ -74,15 +193,54 @@ export default function App() {
   };
 
   const handleLoginSuccess = async (user: UserAccount) => {
+    const todayKey = getLocalDateKey();
+    activeDateKeyRef.current = todayKey;
+
+    const loadedSteps = await dailyStepsStorage.loadTodaySteps(user.userId);
+    const loadedPhotos = await photoStorage.loadUserPhotos(user.userId);
+
+    syncStepsState(loadedSteps, false);
+    setCapturedPhotos(loadedPhotos);
     setCurrentUser(user);
+    currentUserRef.current = user;
     await localAuthStorage.saveCurrentUser(user);
     setRoute('map');
   };
 
   const handleLogout = async () => {
+    const activeUser = currentUserRef.current ?? currentUser;
+    if (activeUser) {
+      await dailyStepsStorage.saveTodaySteps(
+        activeUser.userId,
+        stepsRef.current
+      );
+    }
+    syncStepsState(0, false);
     setCurrentUser(null);
+    currentUserRef.current = null;
+    setCapturedPhotos([]);
     await localAuthStorage.saveCurrentUser(null);
     setRoute('login');
+  };
+
+  const handlePhotoCaptured = async (uri: string) => {
+    const activeUser = currentUserRef.current ?? currentUser;
+    if (!activeUser) return;
+
+    const existingPhotos = await photoStorage.loadUserPhotos(activeUser.userId);
+    const nextIndex = existingPhotos.length + 1;
+    const now = new Date();
+    const timeLabel = `${String(now.getHours()).padStart(2, '0')}:${String(
+      now.getMinutes()
+    ).padStart(2, '0')}`;
+
+    const updatedPhotos = await photoStorage.saveCapturedPhoto(
+      activeUser.userId,
+      uri,
+      nextIndex,
+      timeLabel
+    );
+    setCapturedPhotos(updatedPhotos);
   };
 
   if (route === 'register') {
@@ -99,8 +257,20 @@ export default function App() {
       <PlayerProfileScreen
         username={`${currentUser.displayName} (@${currentUser.userId})`}
         avatarId={currentUser.avatarId}
+        steps={steps}
+        collectedArtifactsCount={capturedPhotos.length}
         onBackToMap={() => setRoute('map')}
         onLogout={handleLogout}
+      />
+    );
+  }
+
+  if (route === 'backpack' && currentUser) {
+    return (
+      <BackpackScreen
+        steps={steps}
+        photos={capturedPhotos}
+        onBackToMap={() => setRoute('map')}
       />
     );
   }
@@ -110,7 +280,11 @@ export default function App() {
       <MapScreen
         username={`${currentUser.displayName} (@${currentUser.userId})`}
         avatarId={currentUser.avatarId}
+        steps={steps}
+        isPedometerAvailable={isPedometerAvailable}
+        onPhotoCaptured={handlePhotoCaptured}
         onOpenProfile={() => setRoute('profile')}
+        onOpenBackpack={() => setRoute('backpack')}
         onLogout={handleLogout}
       />
     );
