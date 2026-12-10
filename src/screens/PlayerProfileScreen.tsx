@@ -14,21 +14,25 @@ import PixelText from '../components/PixelText';
 interface PlayerProfileScreenProps {
   username: string;
   avatarId?: AvatarId;
+  avatarUri?: string;
   steps?: number;
   collectedArtifactsCount?: number;
   unlockedLocationsCount?: number;
   onBackToMap: () => void;
   onLogout: () => void;
+  onChangeAvatar: () => void;
 }
 
 export default function PlayerProfileScreen({
   username,
   avatarId,
+  avatarUri,
   steps = 0,
   collectedArtifactsCount = 0,
   unlockedLocationsCount = 0,
   onBackToMap,
   onLogout,
+  onChangeAvatar,
 }: PlayerProfileScreenProps) {
   return (
     <View style={styles.container}>
@@ -63,10 +67,21 @@ export default function PlayerProfileScreen({
         <View style={styles.heroCard}>
           <View style={styles.avatarFrame}>
             <Image
-              source={getAvatarImageSource(avatarId)}
+              source={
+                avatarUri ? { uri: avatarUri } : getAvatarImageSource(avatarId)
+              }
               style={styles.avatarImg}
               resizeMode="contain"
             />
+            <TouchableOpacity
+              style={styles.editAvatarButton}
+              activeOpacity={0.8}
+              accessibilityRole="button"
+              accessibilityLabel="修改頭貼"
+              onPress={onChangeAvatar}
+            >
+              <PixelText style={styles.editAvatarIcon}>✎</PixelText>
+            </TouchableOpacity>
           </View>
 
           <View style={styles.heroInfo}>
@@ -198,6 +213,7 @@ const styles = StyleSheet.create({
     padding: 16,
   },
   avatarFrame: {
+    position: 'relative',
     width: 82,
     height: 82,
     backgroundColor: '#DFE3EA',
@@ -206,6 +222,23 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     padding: 6,
+  },
+  editAvatarButton: {
+    position: 'absolute',
+    right: -10,
+    bottom: -10,
+    width: 30,
+    height: 30,
+    backgroundColor: '#F3C969',
+    borderWidth: 2,
+    borderColor: '#2E3440',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  editAvatarIcon: {
+    color: '#2E3440',
+    fontSize: 20,
+    lineHeight: 24,
   },
   avatarImg: {
     width: '100%',

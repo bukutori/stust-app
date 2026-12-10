@@ -19,6 +19,7 @@ export interface UserAccount {
   email: string;
   password: string;
   avatarId?: AvatarId;
+  avatarUri?: string;
 }
 
 interface LoginScreenProps {

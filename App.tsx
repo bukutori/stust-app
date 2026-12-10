@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Alert, View, ActivityIndicator } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
 import { useFonts, DotGothic16_400Regular } from '@expo-google-fonts/dotgothic16';
 import { Accelerometer } from 'expo-sensors';
 import LoginScreen, { UserAccount } from './src/screens/LoginScreen';
@@ -13,6 +14,7 @@ import {
   getLocalDateKey,
 } from './src/storage/dailyStepsStorage';
 import { photoStorage } from './src/storage/photoStorage';
+import { avatarStorage } from './src/storage/avatarStorage';
 
 type ScreenRoute = 'login' | 'register' | 'map' | 'profile' | 'backpack';
 
@@ -243,6 +245,50 @@ export default function App() {
     setCapturedPhotos(updatedPhotos);
   };
 
+  const handleChangeAvatar = async () => {
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.9,
+      });
+
+      if (result.canceled) return;
+
+      const activeUser = currentUserRef.current;
+      if (!activeUser) return;
+
+      const avatarUri = await avatarStorage.saveUserAvatar(
+        activeUser.userId,
+        result.assets[0].uri
+      );
+      const updatedUser = { ...activeUser, avatarUri };
+      const updatedUsers = registeredUsers.map((user) =>
+        user.userId === activeUser.userId ? updatedUser : user
+      );
+
+      setCurrentUser(updatedUser);
+      currentUserRef.current = updatedUser;
+      setRegisteredUsers(updatedUsers);
+      await localAuthStorage.saveRegisteredUsers(updatedUsers);
+      await localAuthStorage.saveCurrentUser(updatedUser);
+      if (activeUser.avatarUri) {
+        try {
+          await avatarStorage.removeUserAvatar(
+            activeUser.userId,
+            activeUser.avatarUri
+          );
+        } catch (error) {
+          console.error('清除舊頭貼失敗：', error);
+        }
+      }
+    } catch (error) {
+      console.error('更新頭貼失敗：', error);
+      Alert.alert('更新失敗', '無法更新頭貼，請稍後再試。');
+    }
+  };
+
   if (route === 'register') {
     return (
       <RegisterScreen
@@ -257,10 +303,12 @@ export default function App() {
       <PlayerProfileScreen
         username={`${currentUser.displayName} (@${currentUser.userId})`}
         avatarId={currentUser.avatarId}
+        avatarUri={currentUser.avatarUri}
         steps={steps}
         collectedArtifactsCount={capturedPhotos.length}
         onBackToMap={() => setRoute('map')}
         onLogout={handleLogout}
+        onChangeAvatar={handleChangeAvatar}
       />
     );
   }
@@ -280,6 +328,7 @@ export default function App() {
       <MapScreen
         username={`${currentUser.displayName} (@${currentUser.userId})`}
         avatarId={currentUser.avatarId}
+        avatarUri={currentUser.avatarUri}
         steps={steps}
         isPedometerAvailable={isPedometerAvailable}
         onPhotoCaptured={handlePhotoCaptured}

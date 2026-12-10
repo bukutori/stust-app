@@ -19,6 +19,7 @@ import PixelText from '../components/PixelText';
 interface MapScreenProps {
   username: string;
   avatarId?: AvatarId;
+  avatarUri?: string;
   steps: number;
   isPedometerAvailable?: boolean;
   onPhotoCaptured?: (uri: string) => void | Promise<void>;
@@ -56,6 +57,7 @@ function getTouchDistance(
 export default function MapScreen({
   username,
   avatarId,
+  avatarUri,
   steps,
   isPedometerAvailable = false,
   onPhotoCaptured,
@@ -340,7 +342,9 @@ export default function MapScreen({
               onPress={onOpenProfile}
             >
               <Image
-                source={getAvatarImageSource(avatarId)}
+                source={
+                  avatarUri ? { uri: avatarUri } : getAvatarImageSource(avatarId)
+                }
                 style={styles.mainAvatarImage}
                 resizeMode="contain"
               />
