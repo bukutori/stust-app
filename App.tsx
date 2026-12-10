@@ -34,7 +34,9 @@ export default function App() {
   const stepsRef = useRef<number>(0);
   const activeDateKeyRef = useRef<string>(getLocalDateKey());
   const currentUserRef = useRef<UserAccount | null>(null);
+  useEffect(() => {
   currentUserRef.current = currentUser;
+}, [currentUser]);
 
   // 拍下的相簿照片列表
   const [capturedPhotos, setCapturedPhotos] = useState<CapturedPhoto[]>([]);
