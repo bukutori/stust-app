@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import * as ImagePicker from 'expo-image-picker';
 import {
   StyleSheet,
   Text,
@@ -19,18 +20,19 @@ export interface NewUserPayload {
   email: string;
   password: string;
   avatarId: AvatarId;
+  avatarUri?: string;
 }
 
 interface RegisterScreenProps {
-  onRegisterSuccess: (user: NewUserPayload) => void;
+  onRegisterSuccess: (user: NewUserPayload) => Promise<boolean>;
   onBackToLogin: () => void;
 }
 
-export const AVATAR_CHOICES: Array<{
+export const AVATAR_CHOICES: {
   id: AvatarId;
   label: string;
   source: number;
-}> = [
+}[] = [
   {
     id: 'avatar1',
     label: '角色 01',
@@ -38,12 +40,12 @@ export const AVATAR_CHOICES: Array<{
   },
   {
     id: 'avatar2',
-    label: '紫貓 02',
+    label: '角色 02',
     source: require('../../assets/avatar-2.png'),
   },
   {
     id: 'avatar3',
-    label: '紫貓 03',
+    label: '自訂 03',
     source: require('../../assets/avatar-3.png'),
   },
 ];
@@ -68,6 +70,38 @@ export default function RegisterScreen({
   const [confirmPassword, setConfirmPassword] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [customAvatarUri, setCustomAvatarUri] = useState<string | null>(null);
+  const [showSuccessWindow, setShowSuccessWindow] = useState(false);
+  const successTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (successTimerRef.current) {
+        clearTimeout(successTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleAvatarPress = async (avatarId: AvatarId) => {
+    setSelectedAvatar(avatarId);
+
+    if (avatarId !== 'avatar3') return;
+
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.9,
+      });
+
+      if (result.canceled || result.assets.length === 0) return;
+      setCustomAvatarUri(result.assets[0].uri);
+    } catch (error) {
+      console.error('選擇自訂頭貼失敗：', error);
+      setErrorMsg('! 無法開啟相簿，請稍後再試');
+    }
+  };
 
   const handleRegisterSubmit = () => {
     const trimmedId = userId.trim();
@@ -89,6 +123,11 @@ export default function RegisterScreen({
       return;
     }
 
+    if (selectedAvatar === 'avatar3' && !customAvatarUri) {
+      setErrorMsg('! 請為自訂頭像選擇一張圖片');
+      return;
+    }
+
     if (password.length < 6) {
       setErrorMsg('! 密碼長度至少需要 6 碼');
       return;
@@ -102,15 +141,25 @@ export default function RegisterScreen({
     setErrorMsg('');
     setIsSubmitting(true);
 
-    setTimeout(() => {
+    setTimeout(async () => {
       setIsSubmitting(false);
-      onRegisterSuccess({
+      const registered = await onRegisterSuccess({
         userId: trimmedId,
         displayName: trimmedName,
         email: trimmedEmail,
         password,
         avatarId: selectedAvatar,
+        avatarUri:
+          selectedAvatar === 'avatar3' ? customAvatarUri ?? undefined : undefined,
       });
+
+      if (!registered) return;
+
+      setShowSuccessWindow(true);
+      successTimerRef.current = setTimeout(() => {
+        setShowSuccessWindow(false);
+        onBackToLogin();
+      }, 2000);
     }, 350);
   };
 
@@ -154,10 +203,14 @@ export default function RegisterScreen({
                       isSelected && styles.avatarCardSelected,
                     ]}
                     activeOpacity={0.85}
-                    onPress={() => setSelectedAvatar(item.id)}
+                    onPress={() => void handleAvatarPress(item.id)}
                   >
                     <Image
-                      source={item.source}
+                      source={
+                        item.id === 'avatar3' && customAvatarUri
+                          ? { uri: customAvatarUri }
+                          : item.source
+                      }
                       style={styles.avatarImg}
                       resizeMode="contain"
                     />
@@ -251,6 +304,15 @@ export default function RegisterScreen({
           </TouchableOpacity>
         </View>
       </ScrollView>
+
+      {showSuccessWindow ? (
+        <View style={styles.successOverlay}>
+          <View style={styles.successWindow}>
+            <Text style={styles.successCheck}>✓</Text>
+            <Text style={styles.successTitle}>註冊完成</Text>
+          </View>
+        </View>
+      ) : null}
     </KeyboardAvoidingView>
   );
 }
@@ -259,6 +321,40 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#ECEEF2',
+  },
+  successOverlay: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: 'rgba(46, 52, 64, 0.35)',
+  },
+  successWindow: {
+    width: 180,
+    height: 140,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 4,
+    borderColor: '#2E3440',
+    borderBottomWidth: 8,
+    borderBottomColor: '#2E3440',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  successCheck: {
+    color: '#4C8C66',
+    fontSize: 48,
+    lineHeight: 52,
+    fontWeight: '900',
+  },
+  successTitle: {
+    color: '#2E3440',
+    fontSize: 18,
+    fontWeight: '900',
+    letterSpacing: 3,
+    marginTop: 6,
   },
   scrollContent: {
     flexGrow: 1,

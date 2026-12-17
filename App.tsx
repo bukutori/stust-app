@@ -177,7 +177,9 @@ export default function App() {
     );
   }
 
-  const handleRegisterSuccess = async (newUser: NewUserPayload) => {
+  const handleRegisterSuccess = async (
+    newUser: NewUserPayload
+  ): Promise<boolean> => {
     const idExists = registeredUsers.some(
       (u) => u.userId.toLowerCase() === newUser.userId.toLowerCase()
     );
@@ -187,30 +189,40 @@ export default function App() {
 
     if (idExists) {
       Alert.alert('註冊失敗', '這個使用者 ID 已經被註冊過了，請換一個！');
-      return;
+      return false;
     }
 
     if (emailExists) {
       Alert.alert('註冊失敗', '這個 Gmail 已經註冊過帳號了！');
-      return;
+      return false;
     }
 
-    const updatedUsers = [...registeredUsers, newUser];
+    let registeredUser: NewUserPayload = newUser;
+    if (
+      newUser.avatarId === 'avatar3' &&
+      newUser.avatarUri &&
+      Platform.OS !== 'web'
+    ) {
+      try {
+        const savedAvatarUri = await avatarStorage.saveUserAvatar(
+          newUser.userId,
+          newUser.avatarUri
+        );
+        registeredUser = { ...newUser, avatarUri: savedAvatarUri };
+      } catch (error) {
+        console.error('儲存註冊自訂頭貼失敗：', error);
+        Alert.alert('註冊失敗', '無法儲存自訂頭貼，請重新選擇圖片。');
+        return false;
+      }
+    }
+
+    const updatedUsers = [...registeredUsers, registeredUser];
     setRegisteredUsers(updatedUsers);
     if (Platform.OS !== 'web') {
       await localAuthStorage.saveRegisteredUsers(updatedUsers);
     }
 
-    Alert.alert(
-      '註冊成功',
-      `冒險者「${newUser.displayName} (@${newUser.userId})」已建立！現在可以使用名稱、ID 或 Gmail 登入。`,
-      [
-        {
-          text: '前往登入',
-          onPress: () => setRoute('login'),
-        },
-      ]
-    );
+    return true;
   };
 
   const handleLoginSuccess = async (user: UserAccount) => {
@@ -352,6 +364,54 @@ export default function App() {
     }
   };
 
+  const handleSaveIdentity = async (
+    nextDisplayName: string,
+    nextUserId: string
+  ): Promise<string | null> => {
+    const activeUser = currentUserRef.current;
+    if (!activeUser) return '! 無法取得目前玩家資料';
+
+    const idChanged =
+      activeUser.userId.toLowerCase() !== nextUserId.toLowerCase();
+    if (
+      idChanged &&
+      registeredUsers.some(
+        (user) =>
+          user.userId.toLowerCase() === nextUserId.toLowerCase()
+      )
+    ) {
+      return '! 這個使用者 ID 已經被使用';
+    }
+
+    if (idChanged && Platform.OS !== 'web') {
+      await dailyStepsStorage.saveTodaySteps(nextUserId, stepsRef.current);
+      await photoStorage.transferUserPhotos(activeUser.userId, nextUserId);
+      await localAuthStorage.saveRegisteredUsers(
+        registeredUsers.map((user) =>
+          user.userId === activeUser.userId
+            ? { ...user, displayName: nextDisplayName, userId: nextUserId }
+            : user
+        )
+      );
+    }
+
+    const updatedUser = {
+      ...activeUser,
+      displayName: nextDisplayName,
+      userId: nextUserId,
+    };
+    const updatedUsers = registeredUsers.map((user) =>
+      user.userId === activeUser.userId ? updatedUser : user
+    );
+
+    setCurrentUser(updatedUser);
+    currentUserRef.current = updatedUser;
+    setRegisteredUsers(updatedUsers);
+    await localAuthStorage.saveRegisteredUsers(updatedUsers);
+    await localAuthStorage.saveCurrentUser(updatedUser);
+    return null;
+  };
+
   if (route === 'register') {
     return (
       <RegisterScreen
@@ -365,6 +425,8 @@ export default function App() {
     return (
       <PlayerProfileScreen
         username={`${currentUser.displayName} (@${currentUser.userId})`}
+        displayName={currentUser.displayName}
+        userId={currentUser.userId}
         avatarId={currentUser.avatarId}
         avatarUri={currentUser.avatarUri}
         steps={steps}
@@ -372,6 +434,7 @@ export default function App() {
         onBackToMap={() => setRoute('map')}
         onLogout={handleLogout}
         onChangeAvatar={handleChangeAvatar}
+        onSaveIdentity={handleSaveIdentity}
       />
     );
   }

@@ -51,6 +51,12 @@ async function writePhotosManifest(
 }
 
 export const photoStorage = {
+  async transferUserPhotos(oldUserId: string, newUserId: string): Promise<void> {
+    const newSafeKey = sanitizeUserKey(newUserId);
+    const photos = await this.loadUserPhotos(oldUserId);
+    memoryPhotosByUser[newSafeKey] = [...photos];
+    await writePhotosManifest(newUserId, photos);
+  },
   async loadUserPhotos(userId: string): Promise<CapturedPhoto[]> {
     const safeKey = sanitizeUserKey(userId);
     const fallback = memoryPhotosByUser[safeKey] ?? [];
