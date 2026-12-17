@@ -28,6 +28,14 @@ interface LoginScreenProps {
   onGoToRegister: () => void;
 }
 
+const QUICK_TEST_USER: UserAccount = {
+  userId: 'web_tester',
+  displayName: '網頁測試員',
+  email: 'tester@stust.edu.tw',
+  password: 'testpassword',
+  avatarId: 'avatar1',
+};
+
 export default function LoginScreen({
   registeredUsers,
   onLoginSuccess,
@@ -77,6 +85,28 @@ export default function LoginScreen({
     }, 350);
   };
 
+  // 網頁版測試用：不用註冊、隨便填或不填都能直接登入
+  const handleQuickTestLogin = () => {
+    const rawName = identifier.trim();
+    const safeId = rawName
+      ? rawName.toLowerCase().replace(/[^a-zA-Z0-9_-]/g, '_') || 'web_tester'
+      : QUICK_TEST_USER.userId;
+
+    setErrorMsg('');
+    setIsSubmitting(true);
+
+    const testAccount: UserAccount = {
+      ...QUICK_TEST_USER,
+      userId: safeId,
+      displayName: rawName || QUICK_TEST_USER.displayName,
+    };
+
+    setTimeout(() => {
+      setIsSubmitting(false);
+      onLoginSuccess(testAccount);
+    }, 150);
+  };
+
   return (
     <KeyboardAvoidingView
       style={styles.container}
@@ -96,11 +126,11 @@ export default function LoginScreen({
         <Text style={styles.subtitle}>STUST CAMPUS EXPLORER</Text>
       </View>
 
-      {/* 垂直置中四條區塊 */}
+      {/* 垂直置中區塊 */}
       <View style={styles.formSection}>
         <TextInput
           style={styles.inputBox}
-          placeholder="名稱 / ID / Gmail"
+          placeholder="名稱 / ID / Gmail（測試可隨意填）"
           placeholderTextColor="#8E96A4"
           value={identifier}
           onChangeText={setIdentifier}
@@ -134,11 +164,21 @@ export default function LoginScreen({
         </TouchableOpacity>
 
         <TouchableOpacity
-          style={styles.registerBtn}
+          style={[styles.registerBtn, isSubmitting && styles.btnDisabled]}
           activeOpacity={0.85}
           onPress={onGoToRegister}
+          disabled={isSubmitting}
         >
           <Text style={styles.registerBtnText}>註  冊</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={[styles.quickTestBtn, isSubmitting && styles.btnDisabled]}
+          activeOpacity={0.85}
+          onPress={handleQuickTestLogin}
+          disabled={isSubmitting}
+        >
+          <Text style={styles.quickTestBtnText}>測試快速登入（免註冊）</Text>
         </TouchableOpacity>
       </View>
     </KeyboardAvoidingView>
@@ -232,12 +272,28 @@ const styles = StyleSheet.create({
     height: 50,
     justifyContent: 'center',
     alignItems: 'center',
+    marginBottom: 10,
   },
   registerBtnText: {
     color: '#2E3440',
     fontSize: 17,
     fontWeight: 'bold',
     letterSpacing: 4,
+  },
+  quickTestBtn: {
+    backgroundColor: '#E6EAF0',
+    borderWidth: 2,
+    borderStyle: 'dashed',
+    borderColor: '#636B7E',
+    height: 42,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  quickTestBtnText: {
+    color: '#4A5162',
+    fontSize: 13,
+    fontWeight: 'bold',
+    letterSpacing: 1.5,
   },
   btnDisabled: {
     opacity: 0.6,

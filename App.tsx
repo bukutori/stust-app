@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Alert, View, ActivityIndicator } from 'react-native';
+import { Alert, View, ActivityIndicator, Platform } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { useFonts, DotGothic16_400Regular } from '@expo-google-fonts/dotgothic16';
 import { Accelerometer } from 'expo-sensors';
@@ -34,9 +34,10 @@ export default function App() {
   const stepsRef = useRef<number>(0);
   const activeDateKeyRef = useRef<string>(getLocalDateKey());
   const currentUserRef = useRef<UserAccount | null>(null);
+
   useEffect(() => {
-  currentUserRef.current = currentUser;
-}, [currentUser]);
+    currentUserRef.current = currentUser;
+  }, [currentUser]);
 
   // 拍下的相簿照片列表
   const [capturedPhotos, setCapturedPhotos] = useState<CapturedPhoto[]>([]);
@@ -46,7 +47,7 @@ export default function App() {
     stepsRef.current = safeSteps;
     setSteps(safeSteps);
     const activeUser = currentUserRef.current;
-    if (persist && activeUser) {
+    if (persist && activeUser && Platform.OS !== 'web') {
       void dailyStepsStorage.saveTodaySteps(activeUser.userId, safeSteps);
     }
   };
@@ -54,25 +55,37 @@ export default function App() {
   // 啟動時從本地端載入已註冊帳號、上次登入狀態、該帳號今日步數與相簿照片
   useEffect(() => {
     (async () => {
-      const savedUsers = await localAuthStorage.loadRegisteredUsers();
-      const savedSession = await localAuthStorage.loadCurrentUser();
       const todayKey = getLocalDateKey();
       activeDateKeyRef.current = todayKey;
 
-      setRegisteredUsers(savedUsers);
-      if (savedSession) {
-        const loadedSteps = await dailyStepsStorage.loadTodaySteps(
-          savedSession.userId
-        );
-        const loadedPhotos = await photoStorage.loadUserPhotos(
-          savedSession.userId
-        );
-        syncStepsState(loadedSteps, false);
-        setCapturedPhotos(loadedPhotos);
-        setCurrentUser(savedSession);
-        currentUserRef.current = savedSession;
-        setRoute('map');
-      } else {
+      if (Platform.OS === 'web') {
+        syncStepsState(0, false);
+        setCapturedPhotos([]);
+        return;
+      }
+
+      try {
+        const savedUsers = await localAuthStorage.loadRegisteredUsers();
+        const savedSession = await localAuthStorage.loadCurrentUser();
+
+        setRegisteredUsers(savedUsers);
+        if (savedSession) {
+          const loadedSteps = await dailyStepsStorage.loadTodaySteps(
+            savedSession.userId
+          );
+          const loadedPhotos = await photoStorage.loadUserPhotos(
+            savedSession.userId
+          );
+          syncStepsState(loadedSteps, false);
+          setCapturedPhotos(loadedPhotos);
+          setCurrentUser(savedSession);
+          currentUserRef.current = savedSession;
+          setRoute('map');
+        } else {
+          syncStepsState(0, false);
+          setCapturedPhotos([]);
+        }
+      } catch {
         syncStepsState(0, false);
         setCapturedPhotos([]);
       }
@@ -89,16 +102,18 @@ export default function App() {
       if (nowKey !== activeDateKeyRef.current) {
         activeDateKeyRef.current = nowKey;
         syncStepsState(0, false);
-        void dailyStepsStorage.saveTodaySteps(userId, 0);
+        if (Platform.OS !== 'web') {
+          void dailyStepsStorage.saveTodaySteps(userId, 0);
+        }
       }
     }, 30000);
 
     return () => clearInterval(timer);
   }, [currentUser]);
 
-  // 透過加速度計偵測走動／晃動起伏來更新步數（方便在 Expo Go 實測）
+  // 透過加速度計偵測走動／晃動起伏來更新步數（方便在實機 Expo Go 實測）
   useEffect(() => {
-    if (!currentUser) return;
+    if (!currentUser || Platform.OS === 'web') return;
     const userId = currentUser.userId;
 
     let isMounted = true;
@@ -182,7 +197,9 @@ export default function App() {
 
     const updatedUsers = [...registeredUsers, newUser];
     setRegisteredUsers(updatedUsers);
-    await localAuthStorage.saveRegisteredUsers(updatedUsers);
+    if (Platform.OS !== 'web') {
+      await localAuthStorage.saveRegisteredUsers(updatedUsers);
+    }
 
     Alert.alert(
       '註冊成功',
@@ -200,20 +217,37 @@ export default function App() {
     const todayKey = getLocalDateKey();
     activeDateKeyRef.current = todayKey;
 
-    const loadedSteps = await dailyStepsStorage.loadTodaySteps(user.userId);
-    const loadedPhotos = await photoStorage.loadUserPhotos(user.userId);
+    if (Platform.OS === 'web') {
+      syncStepsState(0, false);
+      setCapturedPhotos([]);
+      setCurrentUser(user);
+      currentUserRef.current = user;
+      setRoute('map');
+      return;
+    }
 
-    syncStepsState(loadedSteps, false);
-    setCapturedPhotos(loadedPhotos);
-    setCurrentUser(user);
-    currentUserRef.current = user;
-    await localAuthStorage.saveCurrentUser(user);
-    setRoute('map');
+    try {
+      const loadedSteps = await dailyStepsStorage.loadTodaySteps(user.userId);
+      const loadedPhotos = await photoStorage.loadUserPhotos(user.userId);
+
+      syncStepsState(loadedSteps, false);
+      setCapturedPhotos(loadedPhotos);
+      setCurrentUser(user);
+      currentUserRef.current = user;
+      await localAuthStorage.saveCurrentUser(user);
+      setRoute('map');
+    } catch {
+      syncStepsState(0, false);
+      setCapturedPhotos([]);
+      setCurrentUser(user);
+      currentUserRef.current = user;
+      setRoute('map');
+    }
   };
 
   const handleLogout = async () => {
     const activeUser = currentUserRef.current ?? currentUser;
-    if (activeUser) {
+    if (activeUser && Platform.OS !== 'web') {
       await dailyStepsStorage.saveTodaySteps(
         activeUser.userId,
         stepsRef.current
@@ -223,13 +257,31 @@ export default function App() {
     setCurrentUser(null);
     currentUserRef.current = null;
     setCapturedPhotos([]);
-    await localAuthStorage.saveCurrentUser(null);
+    if (Platform.OS !== 'web') {
+      await localAuthStorage.saveCurrentUser(null);
+    }
     setRoute('login');
   };
 
   const handlePhotoCaptured = async (uri: string) => {
     const activeUser = currentUserRef.current ?? currentUser;
     if (!activeUser) return;
+
+    if (Platform.OS === 'web') {
+      const nextIndex = capturedPhotos.length + 1;
+      const now = new Date();
+      const timeLabel = `${String(now.getHours()).padStart(2, '0')}:${String(
+        now.getMinutes()
+      ).padStart(2, '0')}`;
+      const webPhoto: CapturedPhoto = {
+        id: `web_photo_${Date.now()}_${nextIndex}`,
+        title: `校園快照 #${String(nextIndex).padStart(2, '0')}`,
+        uri,
+        capturedAt: timeLabel,
+      };
+      setCapturedPhotos((prev) => [webPhoto, ...prev]);
+      return;
+    }
 
     const existingPhotos = await photoStorage.loadUserPhotos(activeUser.userId);
     const nextIndex = existingPhotos.length + 1;
@@ -261,9 +313,18 @@ export default function App() {
       const activeUser = currentUserRef.current;
       if (!activeUser) return;
 
+      const pickedUri = result.assets[0].uri;
+
+      if (Platform.OS === 'web') {
+        const updatedUser = { ...activeUser, avatarUri: pickedUri };
+        setCurrentUser(updatedUser);
+        currentUserRef.current = updatedUser;
+        return;
+      }
+
       const avatarUri = await avatarStorage.saveUserAvatar(
         activeUser.userId,
-        result.assets[0].uri
+        pickedUri
       );
       const updatedUser = { ...activeUser, avatarUri };
       const updatedUsers = registeredUsers.map((user) =>
