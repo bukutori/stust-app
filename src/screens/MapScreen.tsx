@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   StyleSheet,
   TouchableOpacity,
@@ -15,6 +15,12 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import { AvatarId } from './LoginScreen';
 import { getAvatarImageSource } from './RegisterScreen';
 import PixelText from '../components/PixelText';
+import {
+  CAMPUS_BUILDINGS,
+  type CampusBuilding,
+} from '../data/campusBuildings';
+import { BuildingHotspots } from '../components/BuildingHotspots';
+import { BuildingDetailModal } from '../components/BuildingDetailModal';
 
 interface MapScreenProps {
   username: string;
@@ -41,6 +47,7 @@ const MAP_STAGE_HEIGHT = MAP_STAGE_WIDTH / MAP_ASPECT_RATIO;
 
 const USER_MIN_SCALE = 1.0;
 const MAX_SCALE = 2.5;
+const DRAG_THRESHOLD = 8;
 
 function clamp(val: number, min: number, max: number) {
   return Math.max(min, Math.min(max, val));
@@ -65,8 +72,8 @@ export default function MapScreen({
   onOpenBackpack,
   onLogout,
 }: MapScreenProps) {
-  const scaleAnim = useRef(new Animated.Value(1)).current;
-  const panAnim = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
+  const [scaleAnim] = useState(() => new Animated.Value(1));
+  const [panAnim] = useState(() => new Animated.ValueXY({ x: 0, y: 0 }));
 
   const currentScaleRef = useRef(1);
   const currentPanRef = useRef({ x: 0, y: 0 });
@@ -74,10 +81,15 @@ export default function MapScreen({
   const pinchStartScaleRef = useRef(1);
   const dragStartTouchRef = useRef<{ x: number; y: number } | null>(null);
   const dragStartPanRef = useRef({ x: 0, y: 0 });
+  const didDragRef = useRef(false);
 
   const frameSizeRef = useRef({ width: SCREEN_WIDTH, height: SCREEN_HEIGHT });
   const [displayScale, setDisplayScale] = useState(1);
   const [isOffCenter, setIsOffCenter] = useState(false);
+
+  // 建築歷史彈窗狀態
+  const [selectedBuilding, setSelectedBuilding] =
+    useState<CampusBuilding | null>(null);
 
   // 全螢幕真實相機狀態
   const [isCameraOpen, setIsCameraOpen] = useState(false);
@@ -125,6 +137,12 @@ export default function MapScreen({
     setIsOffCenter(movedEnough);
   };
 
+  const applyTransformRef = useRef(applyTransform);
+
+  useEffect(() => {
+    applyTransformRef.current = applyTransform;
+  });
+
   const handleCenterOnPlayer = () => {
     const targetScale = currentScaleRef.current;
     currentPanRef.current = { x: 0, y: 0 };
@@ -158,76 +176,88 @@ export default function MapScreen({
     }
   };
 
-  const panResponder = useRef(
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onMoveShouldSetPanResponder: () => true,
-      onPanResponderGrant: (evt) => {
-        const touches = evt.nativeEvent.touches;
-        if (touches.length >= 2) {
-          pinchStartDistRef.current = getTouchDistance(touches);
-          pinchStartScaleRef.current = currentScaleRef.current;
-          dragStartTouchRef.current = null;
-        } else if (touches.length === 1) {
-          dragStartTouchRef.current = {
-            x: touches[0].pageX,
-            y: touches[0].pageY,
-          };
-          dragStartPanRef.current = { ...currentPanRef.current };
-          pinchStartDistRef.current = null;
-        }
-      },
-      onPanResponderMove: (evt) => {
-        const touches = evt.nativeEvent.touches;
-
-        if (touches.length >= 2) {
-          const dist = getTouchDistance(touches);
-          if (pinchStartDistRef.current === null) {
-            pinchStartDistRef.current = dist;
-            pinchStartScaleRef.current = currentScaleRef.current;
+  const panResponder = useMemo(
+    () =>
+      // eslint-disable-next-line react-hooks/refs -- PanResponder callbacks run on gestures, not during render.
+      PanResponder.create({
+        onStartShouldSetPanResponder: () => {
+          didDragRef.current = false;
+          return false;
+        },
+        onMoveShouldSetPanResponder: (evt, gestureState) => {
+          if (evt.nativeEvent.touches.length >= 2) {
+            return true;
           }
-          if (pinchStartDistRef.current > 0) {
-            const ratio = dist / pinchStartDistRef.current;
-            const nextScale = pinchStartScaleRef.current * ratio;
-            applyTransform(
-              nextScale,
-              currentPanRef.current.x,
-              currentPanRef.current.y
+          return Math.hypot(gestureState.dx, gestureState.dy) > DRAG_THRESHOLD;
+        },
+        onPanResponderGrant: (evt) => {
+          const touches = evt.nativeEvent.touches;
+          if (touches.length >= 2) {
+            pinchStartDistRef.current = getTouchDistance(touches);
+            pinchStartScaleRef.current = currentScaleRef.current;
+            dragStartTouchRef.current = null;
+          } else if (touches.length === 1) {
+            dragStartTouchRef.current = {
+              x: touches[0].pageX,
+              y: touches[0].pageY,
+            };
+            dragStartPanRef.current = { ...currentPanRef.current };
+            pinchStartDistRef.current = null;
+          }
+        },
+        onPanResponderMove: (evt) => {
+          didDragRef.current = true;
+          const touches = evt.nativeEvent.touches;
+
+          if (touches.length >= 2) {
+            const dist = getTouchDistance(touches);
+            if (pinchStartDistRef.current === null) {
+              pinchStartDistRef.current = dist;
+              pinchStartScaleRef.current = currentScaleRef.current;
+            }
+            if (pinchStartDistRef.current > 0) {
+              const ratio = dist / pinchStartDistRef.current;
+              const nextScale = pinchStartScaleRef.current * ratio;
+              applyTransformRef.current(
+                nextScale,
+                currentPanRef.current.x,
+                currentPanRef.current.y
+              );
+            }
+            return;
+          }
+
+          if (pinchStartDistRef.current !== null && touches.length === 1) {
+            pinchStartDistRef.current = null;
+            dragStartTouchRef.current = {
+              x: touches[0].pageX,
+              y: touches[0].pageY,
+            };
+            dragStartPanRef.current = { ...currentPanRef.current };
+            return;
+          }
+
+          if (touches.length === 1 && dragStartTouchRef.current) {
+            const dx = touches[0].pageX - dragStartTouchRef.current.x;
+            const dy = touches[0].pageY - dragStartTouchRef.current.y;
+            applyTransformRef.current(
+              currentScaleRef.current,
+              dragStartPanRef.current.x + dx,
+              dragStartPanRef.current.y + dy
             );
           }
-          return;
-        }
-
-        if (pinchStartDistRef.current !== null && touches.length === 1) {
+        },
+        onPanResponderRelease: () => {
           pinchStartDistRef.current = null;
-          dragStartTouchRef.current = {
-            x: touches[0].pageX,
-            y: touches[0].pageY,
-          };
-          dragStartPanRef.current = { ...currentPanRef.current };
-          return;
-        }
-
-        if (touches.length === 1 && dragStartTouchRef.current) {
-          const dx = touches[0].pageX - dragStartTouchRef.current.x;
-          const dy = touches[0].pageY - dragStartTouchRef.current.y;
-          applyTransform(
-            currentScaleRef.current,
-            dragStartPanRef.current.x + dx,
-            dragStartPanRef.current.y + dy
-          );
-        }
-      },
-      onPanResponderRelease: () => {
-        pinchStartDistRef.current = null;
-        dragStartTouchRef.current = null;
-      },
-      onPanResponderTerminate: () => {
-        pinchStartDistRef.current = null;
-        dragStartTouchRef.current = null;
-      },
-    })
-  ).current;
+          dragStartTouchRef.current = null;
+        },
+        onPanResponderTerminate: () => {
+          pinchStartDistRef.current = null;
+          dragStartTouchRef.current = null;
+        },
+      }),
+    []
+  );
 
   const handleResetView = () => {
     applyTransform(1, 0, 0);
@@ -281,10 +311,34 @@ export default function MapScreen({
             },
           ]}
         >
+          {/* 道路底圖層 */}
           <Image
-            source={require('../../assets/stust-map-2.png')}
+            source={require('../../assets/map/roads.png')}
             style={styles.mapImage}
             resizeMode="stretch"
+          />
+
+          {/* 建築圖層（透明 PNG，與道路同畫布比例） */}
+          <Image
+            source={require('../../assets/map/buildings.png')}
+            style={styles.buildingOverlayImage}
+            resizeMode="stretch"
+            pointerEvents="none"
+          />
+
+          {/* 建築點擊熱區層（對位完成後可將 debugShowBoxes 改為 false） */}
+          <BuildingHotspots
+            buildings={CAMPUS_BUILDINGS}
+            mapWidth={MAP_STAGE_WIDTH}
+            mapHeight={MAP_STAGE_HEIGHT}
+            selectedBuildingId={selectedBuilding?.id ?? null}
+            debugShowBoxes={true}
+            onSelectBuilding={(building) => {
+              console.log('hit building:', building.id);
+              if (!didDragRef.current) {
+                setSelectedBuilding(building);
+              }
+            }}
           />
 
           {/* 人物固定在地圖正中心（50%, 50%） */}
@@ -298,6 +352,13 @@ export default function MapScreen({
           </View>
         </Animated.View>
       </View>
+
+      {/* 建築歷史介紹彈窗 */}
+      <BuildingDetailModal
+        visible={selectedBuilding !== null}
+        building={selectedBuilding}
+        onClose={() => setSelectedBuilding(null)}
+      />
 
       {/* 浮動 HUD 層 */}
       <View style={styles.hudOverlay} pointerEvents="box-none">
@@ -520,6 +581,12 @@ const styles = StyleSheet.create({
     width: '100%',
     height: '100%',
   },
+  buildingOverlayImage: {
+    ...StyleSheet.absoluteFill,
+    width: '100%',
+    height: '100%',
+    zIndex: 10,
+  },
   playerMarker: {
     position: 'absolute',
     left: '50%',
@@ -530,6 +597,7 @@ const styles = StyleSheet.create({
     marginTop: -64,
     alignItems: 'center',
     justifyContent: 'flex-end',
+    zIndex: 30,
   },
   playerPinRing: {
     position: 'absolute',
