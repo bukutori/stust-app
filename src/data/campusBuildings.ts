@@ -21,75 +21,71 @@ export interface CampusBuilding {
   /** 熱區寬高比例（0 ~ 1），方便跟著底圖縮放 */
   widthRatio: number;
   heightRatio: number;
+  /** 斜向建築微調角度（度），供 BuildingHotspots 跟著旋轉 */
+  rotationDeg?: number;
   /** 預留給後續迷霧與解鎖機制；迷霧全開第一版先設為 true */
   fogCleared: boolean;
   unlocked: boolean;
-  /** 預留給第二階段的三種解鎖條件（步數／撿文物人物／拍照上傳） */
+  /** 預留給第二階段的三種解鎖條件 */
   conditions?: UnlockCondition[];
 }
 
-/**
- * 第一版：迷霧全開、每棟建築可直接點擊看歷史資料。
- * xRatio / yRatio 對照你匯出的 roads.png、buildings.png 畫布比例微調即可。
- */
+const makeEmptyBuilding = (
+  partial: Pick<
+    CampusBuilding,
+    | 'id'
+    | 'name'
+    | 'shortName'
+    | 'category'
+    | 'xRatio'
+    | 'yRatio'
+    | 'widthRatio'
+    | 'heightRatio'
+  > & { rotationDeg?: number }
+): CampusBuilding => ({
+  ...partial,
+  summary: '',
+  historyStory: '',
+  rewardLabel: '',
+  fogCleared: true,
+  unlocked: true,
+  conditions: [],
+});
+
 export const CAMPUS_BUILDINGS: CampusBuilding[] = [
-  {
-    id: 'stust-main-gate',
-    name: '南台正門廣場',
-    shortName: '正門',
-    category: 'landmark',
-    summary: '校園探索起點，連接主要幹道與迎新動線。',
-    historyStory:
-      '南台科技大學自創校以來逐步擴展校園腹地，正門區域見證了歷屆師生通勤、社團迎新與大型校慶活動的變遷。',
-    rewardLabel: '徽章：初入南台',
-    xRatio: 0.52,
-    yRatio: 0.78,
-    widthRatio: 0.22,
-    heightRatio: 0.11,
-    fogCleared: true,
-    unlocked: true,
-    conditions: [
-      { type: 'steps', label: '累積步行 500 步', target: 500, current: 0 },
-    ],
-  },
-  {
-    id: 'stust-library',
-    name: '圖書館與資訊核心區',
-    shortName: '圖書館',
-    category: 'library',
-    summary: '校內重要閱讀與數位學習空間。',
-    historyStory:
-      '隨著資訊化與跨領域教學發展，圖書館不僅承載紙本館藏，也成為專題討論、自修備考與數位資源檢索的重要據點。',
-    rewardLabel: '文物：舊書籤殘片',
-    xRatio: 0.44,
-    yRatio: 0.44,
-    widthRatio: 0.14,
-    heightRatio: 0.11,
-    fogCleared: true,
-    unlocked: true,
-    conditions: [
-      { type: 'collect', label: '撿取 2 個指定文物／人物', target: 2, current: 0 },
-    ],
-  },
-  {
-    id: 'stust-engineering',
-    name: '工學院／資工教學區',
-    shortName: '工學院',
-    category: 'teaching',
-    summary: '實驗室與專題製作密集的教學區塊。',
-    historyStory:
-      '此區聚集了實作教室與專題基地，許多學生在這裡完成程式除錯、硬體測試與期末發表，是校園中最常亮燈的角落之一。',
-    rewardLabel: '徽章：除錯勇者',
-    xRatio: 0.67,
-    yRatio: 0.46,
-    widthRatio: 0.16,
-    heightRatio: 0.12,
-    fogCleared: true,
-    unlocked: true,
-    conditions: [
-      { type: 'photo', label: '於現場拍照上傳', target: 1, current: 0 },
-    ],
-  },
+  // 左側區塊
+  makeEmptyBuilding({ id: 'bldg-i', name: 'I 棟', shortName: 'I', category: 'teaching', xRatio: 0.162, yRatio: 0.304, widthRatio: 0.087, heightRatio: 0.068 }),
+  makeEmptyBuilding({ id: 'bldg-j', name: 'J 棟', shortName: 'J', category: 'teaching', xRatio: 0.165, yRatio: 0.36, widthRatio: 0.09, heightRatio: 0.04 }),
+  makeEmptyBuilding({ id: 'bldg-s', name: 'S 棟', shortName: 'S', category: 'teaching', xRatio: 0.168, yRatio: 0.425, widthRatio: 0.075, heightRatio: 0.089 }),
+  makeEmptyBuilding({ id: 'bldg-a', name: 'A 棟', shortName: 'A', category: 'teaching', xRatio: 0.28, yRatio: 0.335, widthRatio: 0.09, heightRatio: 0.03 }),
+  makeEmptyBuilding({ id: 'bldg-b', name: 'B 棟', shortName: 'B', category: 'teaching', xRatio: 0.28, yRatio: 0.365, widthRatio: 0.09, heightRatio: 0.03 }),
+  makeEmptyBuilding({ id: 'bldg-c', name: 'C 棟', shortName: 'C', category: 'teaching', xRatio: 0.28, yRatio: 0.393, widthRatio: 0.09, heightRatio: 0.03 }),
+  makeEmptyBuilding({ id: 'bldg-d', name: 'D 棟', shortName: 'D', category: 'teaching', xRatio: 0.28, yRatio: 0.423, widthRatio: 0.09, heightRatio: 0.03 }),
+  makeEmptyBuilding({ id: 'bldg-z', name: 'Z 棟', shortName: 'Z', category: 'teaching', xRatio: 0.305, yRatio: 0.462, widthRatio: 0.04, heightRatio: 0.03 }),
+
+  // 中央偏左／中軸
+  makeEmptyBuilding({ id: 'bldg-k', name: 'K 棟', shortName: 'K', category: 'library', xRatio: 0.395, yRatio: 0.345, widthRatio: 0.095, heightRatio: 0.07 }),
+  makeEmptyBuilding({ id: 'bldg-l', name: 'L 棟', shortName: 'L', category: 'teaching', xRatio: 0.4, yRatio: 0.4, widthRatio: 0.095, heightRatio: 0.068 }),
+  makeEmptyBuilding({ id: 'bldg-e', name: 'E 棟', shortName: 'E', category: 'teaching', xRatio: 0.405, yRatio: 0.505, widthRatio: 0.1, heightRatio: 0.063 }),
+  makeEmptyBuilding({ id: 'bldg-m', name: 'M 棟', shortName: 'M', category: 'teaching', xRatio: 0.41, yRatio: 0.565, widthRatio: 0.09, heightRatio: 0.038, rotationDeg: -15 }),
+  makeEmptyBuilding({ id: 'bldg-u', name: 'U 棟', shortName: 'U', category: 'teaching', xRatio: 0.468, yRatio: 0.6, widthRatio: 0.07, heightRatio: 0.058, rotationDeg: -15 }),
+  makeEmptyBuilding({ id: 'bldg-g', name: 'G 棟', shortName: 'G', category: 'landmark', xRatio: 0.615, yRatio: 0.62, widthRatio: 0.175, heightRatio: 0.036, rotationDeg: -19 }),
+
+  // 北側／東北側
+  makeEmptyBuilding({ id: 'bldg-q', name: 'Q 棟', shortName: 'Q', category: 'teaching', xRatio: 0.49, yRatio: 0.28, widthRatio: 0.1, heightRatio: 0.03, rotationDeg: -4 }),
+  makeEmptyBuilding({ id: 'bldg-r', name: 'R 棟', shortName: 'R', category: 'teaching', xRatio: 0.565, yRatio: 0.315, widthRatio: 0.054, heightRatio: 0.03 }),
+  makeEmptyBuilding({ id: 'bldg-v', name: 'V 棟', shortName: 'V', category: 'teaching', xRatio: 0.64, yRatio: 0.31, widthRatio: 0.08, heightRatio: 0.03, rotationDeg: -28 }),
+  makeEmptyBuilding({ id: 'bldg-n', name: 'N 棟', shortName: 'N', category: 'teaching', xRatio: 0.645, yRatio: 0.405, widthRatio: 0.09, heightRatio: 0.05, rotationDeg: -16 }),
+  makeEmptyBuilding({ id: 'bldg-y', name: 'Y 棟', shortName: 'Y', category: 'teaching', xRatio: 0.675, yRatio: 0.448, widthRatio: 0.11, heightRatio: 0.04, rotationDeg: -16 }),
+  makeEmptyBuilding({ id: 'bldg-t', name: 'T 棟', shortName: 'T', category: 'teaching', xRatio: 0.785, yRatio: 0.385, widthRatio: 0.100, heightRatio: 0.060, rotationDeg: -18 }),
+  makeEmptyBuilding({ id: 'bldg-w', name: 'W 棟', shortName: 'W', category: 'teaching', xRatio: 0.888, yRatio: 0.355, widthRatio: 0.095, heightRatio: 0.052, rotationDeg: -20 }),
+
+  // 右下／運動與出入口區
+  makeEmptyBuilding({ id: 'bldg-f', name: 'F 棟', shortName: 'F', category: 'teaching', xRatio: 0.695, yRatio: 0.525, widthRatio: 0.055, heightRatio: 0.065, rotationDeg: -19 }),
+  makeEmptyBuilding({ id: 'bldg-h2', name: 'H2 棟', shortName: 'H2', category: 'sports', xRatio: 0.73, yRatio: 0.575, widthRatio: 0.048, heightRatio: 0.036, rotationDeg: -19 }),
+  makeEmptyBuilding({ id: 'bldg-wind-court', name: '風雨球場', shortName: '球場', category: 'sports', xRatio: 0.768, yRatio: 0.53, widthRatio: 0.07, heightRatio: 0.11, rotationDeg: -20 }),
+  makeEmptyBuilding({ id: 'bldg-h6', name: 'H6 棟', shortName: 'H6', category: 'sports', xRatio: 0.49, yRatio: 0.74, widthRatio: 0.06, heightRatio: 0.14, rotationDeg: -8 }),
+  makeEmptyBuilding({ id: 'bldg-h1', name: 'H1 棟', shortName: 'H1', category: 'sports', xRatio: 0.81, yRatio: 0.671, widthRatio: 0.055, heightRatio: 0.085, rotationDeg: -17 }),
 ];
 
 export const getBuildingById = (id: string): CampusBuilding | undefined =>

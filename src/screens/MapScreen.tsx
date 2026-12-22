@@ -205,8 +205,10 @@ export default function MapScreen({
             pinchStartDistRef.current = null;
           }
         },
-        onPanResponderMove: (evt) => {
-          didDragRef.current = true;
+        onPanResponderMove: (evt, gestureState) => {
+          if (Math.hypot(gestureState.dx, gestureState.dy) > DRAG_THRESHOLD) {
+            didDragRef.current = true;
+          }
           const touches = evt.nativeEvent.touches;
 
           if (touches.length >= 2) {
@@ -250,10 +252,14 @@ export default function MapScreen({
         onPanResponderRelease: () => {
           pinchStartDistRef.current = null;
           dragStartTouchRef.current = null;
+          setTimeout(() => {
+            didDragRef.current = false;
+          }, 0);
         },
         onPanResponderTerminate: () => {
           pinchStartDistRef.current = null;
           dragStartTouchRef.current = null;
+          didDragRef.current = false;
         },
       }),
     []
@@ -316,6 +322,7 @@ export default function MapScreen({
             source={require('../../assets/map/roads.png')}
             style={styles.mapImage}
             resizeMode="stretch"
+            pointerEvents="none"
           />
 
           {/* 建築圖層（透明 PNG，與道路同畫布比例） */}

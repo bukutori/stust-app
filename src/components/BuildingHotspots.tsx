@@ -37,10 +37,18 @@ export const BuildingHotspots: React.FC<BuildingHotspotsProps> = ({
           <Pressable
             key={building.id}
             hitSlop={8}
-            onPress={() => onSelectBuilding(building)}
+            onPress={() => {
+              console.log('[HOTSPOT PRESS]', building.id);
+              onSelectBuilding(building);
+            }}
             style={({ pressed }) => [
               styles.hotspot,
               { left, top, width, height },
+              {
+                transform: [
+                  { rotate: `${building.rotationDeg ?? 0}deg` },
+                ],
+              },
               debugShowBoxes && styles.debugBox,
               isSelected && styles.selectedBox,
               pressed && styles.pressedBox,
