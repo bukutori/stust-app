@@ -311,6 +311,24 @@ export default function App() {
     setCapturedPhotos(updatedPhotos);
   };
 
+  const handleDeletePhoto = async (photoId: string) => {
+    const activeUser = currentUserRef.current ?? currentUser;
+    if (!activeUser) {
+      throw new Error('找不到目前登入帳號');
+    }
+
+    if (Platform.OS === 'web') {
+      setCapturedPhotos((prev) => prev.filter((photo) => photo.id !== photoId));
+      return;
+    }
+
+    const updatedPhotos = await photoStorage.deleteCapturedPhoto(
+      activeUser.userId,
+      photoId
+    );
+    setCapturedPhotos(updatedPhotos);
+  };
+
   const handleChangeAvatar = async () => {
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
@@ -444,6 +462,7 @@ export default function App() {
       <BackpackScreen
         steps={steps}
         photos={capturedPhotos}
+        onDeletePhoto={handleDeletePhoto}
         onBackToMap={() => setRoute('map')}
       />
     );
@@ -456,6 +475,7 @@ export default function App() {
         avatarId={currentUser.avatarId}
         avatarUri={currentUser.avatarUri}
         steps={steps}
+        capturedPhotosCount={capturedPhotos.length}
         isPedometerAvailable={isPedometerAvailable}
         onPhotoCaptured={handlePhotoCaptured}
         onOpenProfile={() => setRoute('profile')}

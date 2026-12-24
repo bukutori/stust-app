@@ -124,4 +124,41 @@ export const photoStorage = {
     await writePhotosManifest(userId, updatedList);
     return updatedList;
   },
+
+  async deleteCapturedPhoto(
+    userId: string,
+    photoId: string
+  ): Promise<CapturedPhoto[]> {
+    const safeKey = sanitizeUserKey(userId);
+    const currentList =
+      memoryPhotosByUser[safeKey] ?? (await this.loadUserPhotos(userId));
+    const targetPhoto = currentList.find((photo) => photo.id === photoId);
+    const updatedList = currentList.filter((photo) => photo.id !== photoId);
+
+    if (!targetPhoto) {
+      return [...currentList];
+    }
+
+    if (!FileSystem.documentDirectory) {
+      memoryPhotosByUser[safeKey] = [...updatedList];
+      return updatedList;
+    }
+
+    await FileSystem.writeAsStringAsync(
+      getPhotosManifestUri(safeKey),
+      JSON.stringify(updatedList)
+    );
+    memoryPhotosByUser[safeKey] = [...updatedList];
+
+    const photosDirUri = getPhotosDirUri(safeKey);
+    if (targetPhoto.uri.startsWith(photosDirUri)) {
+      try {
+        await FileSystem.deleteAsync(targetPhoto.uri, { idempotent: true });
+      } catch (error) {
+        console.error('刪除照片檔案失敗：', error);
+      }
+    }
+
+    return updatedList;
+  },
 };

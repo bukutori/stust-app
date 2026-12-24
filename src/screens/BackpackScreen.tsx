@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import {
+  Alert,
   StyleSheet,
   TouchableOpacity,
   View,
@@ -29,6 +30,7 @@ interface BackpackScreenProps {
   steps?: number;
   items?: BackpackItem[];
   photos?: CapturedPhoto[];
+  onDeletePhoto: (photoId: string) => void | Promise<void>;
   onBackToMap: () => void;
 }
 
@@ -57,6 +59,7 @@ export default function BackpackScreen({
   steps = 0,
   items = DEFAULT_BACKPACK_ITEMS,
   photos = [],
+  onDeletePhoto,
   onBackToMap,
 }: BackpackScreenProps) {
   const [activeTab, setActiveTab] = useState<BackpackTab>('items');
@@ -67,17 +70,6 @@ export default function BackpackScreen({
   const [selectedPhotoId, setSelectedPhotoId] = useState<string | null>(
     photos[0]?.id ?? null
   );
-
-  useEffect(() => {
-    if (photos.length === 0) {
-      setSelectedPhotoId(null);
-      return;
-    }
-    const exists = photos.some((p) => p.id === selectedPhotoId);
-    if (!exists) {
-      setSelectedPhotoId(photos[0].id);
-    }
-  }, [photos, selectedPhotoId]);
 
   const selectedItem =
     safeItems.find((item) => item.id === selectedItemId) ?? safeItems[0];
@@ -90,6 +82,30 @@ export default function BackpackScreen({
 
   const totalPhotoSlots = 6;
   const emptyPhotoSlotCount = Math.max(0, totalPhotoSlots - photos.length);
+
+  const confirmDeletePhoto = (photo: CapturedPhoto) => {
+    Alert.alert(
+      '刪除照片',
+      `確定要刪除「${photo.title}」嗎？刪除後無法復原。`,
+      [
+        { text: '取消', style: 'cancel' },
+        {
+          text: '刪除',
+          style: 'destructive',
+          onPress: () => {
+            void (async () => {
+              try {
+                await onDeletePhoto(photo.id);
+              } catch (error) {
+                console.error('刪除照片失敗：', error);
+                Alert.alert('刪除失敗', '無法刪除照片，請稍後再試。');
+              }
+            })();
+          },
+        },
+      ]
+    );
+  };
 
   return (
     <View style={styles.container}>
@@ -270,6 +286,13 @@ export default function BackpackScreen({
                   <PixelText style={styles.detailDesc}>
                     於校園探索途中拍下的影像紀錄。
                   </PixelText>
+                  <TouchableOpacity
+                    style={styles.deletePhotoBtn}
+                    activeOpacity={0.85}
+                    onPress={() => confirmDeletePhoto(selectedPhoto)}
+                  >
+                    <PixelText style={styles.deletePhotoText}>刪除照片</PixelText>
+                  </TouchableOpacity>
                 </>
               ) : (
                 <>
@@ -519,6 +542,21 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#4A5162',
     lineHeight: 19,
+  },
+  deletePhotoBtn: {
+    alignSelf: 'flex-start',
+    marginTop: 4,
+    backgroundColor: '#C94A4A',
+    borderWidth: 3,
+    borderColor: '#713333',
+    borderBottomWidth: 5,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+  },
+  deletePhotoText: {
+    fontSize: 13,
+    fontWeight: '900',
+    color: '#FFFFFF',
   },
   primaryReturnBtn: {
     marginTop: 4,

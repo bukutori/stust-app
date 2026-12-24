@@ -10,6 +10,7 @@ import {
   Animated,
   LayoutChangeEvent,
   Modal,
+  ScrollView,
 } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { AvatarId } from './LoginScreen';
@@ -27,6 +28,7 @@ interface MapScreenProps {
   avatarId?: AvatarId;
   avatarUri?: string;
   steps: number;
+  capturedPhotosCount?: number;
   isPedometerAvailable?: boolean;
   onPhotoCaptured?: (uri: string) => void | Promise<void>;
   onOpenProfile: () => void;
@@ -66,6 +68,7 @@ export default function MapScreen({
   avatarId,
   avatarUri,
   steps,
+  capturedPhotosCount = 0,
   isPedometerAvailable = false,
   onPhotoCaptured,
   onOpenProfile,
@@ -90,6 +93,10 @@ export default function MapScreen({
   // 建築歷史彈窗狀態
   const [selectedBuilding, setSelectedBuilding] =
     useState<CampusBuilding | null>(null);
+  const [lastViewedBuilding, setLastViewedBuilding] =
+    useState<CampusBuilding | null>(null);
+  const [showGuideModal, setShowGuideModal] = useState(false);
+  const [showFullGuide, setShowFullGuide] = useState(false);
 
   // 全螢幕真實相機狀態
   const [isCameraOpen, setIsCameraOpen] = useState(false);
@@ -98,6 +105,39 @@ export default function MapScreen({
   const [photoCapturedCount, setPhotoCapturedCount] = useState(0);
   const [lastPhotoUri, setLastPhotoUri] = useState<string | null>(null);
   const [isTakingPhoto, setIsTakingPhoto] = useState(false);
+
+  const guideStage = useMemo(() => {
+    if (steps < 10) return 'walk';
+    if (!lastViewedBuilding) return 'building';
+    if (capturedPhotosCount <= 0) return 'photo';
+    if (lastViewedBuilding.unlocked && lastViewedBuilding.historyStory.trim()) {
+      return 'story';
+    }
+    return 'default';
+  }, [capturedPhotosCount, lastViewedBuilding, steps]);
+
+  const guideContent = {
+    walk: {
+      title: '第一步：走路累積步數',
+      text: '先在校園走動並累積步數。達到 10 步後，可進入下一階段查看建築線索；目前地圖的迷霧資料預設為已清除。',
+    },
+    building: {
+      title: '第二步：點擊建築查看線索',
+      text: '點擊地圖上的建築，查看解鎖條件、摘要與可收集的線索。關閉建築視窗後，可繼續探索。',
+    },
+    photo: {
+      title: '第三步：現場拍照紀錄',
+      text: '點擊右下角相機圖示，在探索現場拍照。拍攝後可在背包的「相簿」查看或刪除。',
+    },
+    story: {
+      title: '第四步：解鎖校史故事',
+      text: '目前已查看的建築有可閱讀的校史故事。再次點擊建築，開啟「歷史與故事」查看完整內容。',
+    },
+    default: {
+      title: '目前沒有可判定的下一步',
+      text: '目前進度資料尚未提供對應提示。請先點擊一棟建築、拍攝照片，或稍後再開啟指南。',
+    },
+  }[guideStage];
 
   const getEffectiveMinScale = () => {
     const frameW = Math.max(1, frameSizeRef.current.width);
@@ -343,6 +383,7 @@ export default function MapScreen({
             onSelectBuilding={(building) => {
               console.log('hit building:', building.id);
               if (!didDragRef.current) {
+                setLastViewedBuilding(building);
                 setSelectedBuilding(building);
               }
             }}
@@ -418,9 +459,15 @@ export default function MapScreen({
               />
             </TouchableOpacity>
 
-            <View style={styles.subAvatarCircle}>
+            <TouchableOpacity
+              style={styles.subAvatarCircle}
+              activeOpacity={0.85}
+              accessibilityRole="button"
+              accessibilityLabel="開啟進度式操作指南"
+              onPress={() => setShowGuideModal(true)}
+            >
               <PixelText style={styles.subAvatarText}>+</PixelText>
-            </View>
+            </TouchableOpacity>
           </View>
 
           <View style={styles.bottomRightGroup} pointerEvents="box-none">
@@ -468,6 +515,68 @@ export default function MapScreen({
           </View>
         </View>
       </View>
+
+      <Modal
+        visible={showGuideModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowGuideModal(false)}
+      >
+        <View style={styles.guideModalOverlay}>
+          <View style={styles.guideModalCard}>
+            <PixelText style={styles.guideModalTitle}>進度式操作指南</PixelText>
+            <View style={styles.guideCurrentBox}>
+              <PixelText style={styles.guideCurrentTitle}>
+                {guideContent.title}
+              </PixelText>
+              <PixelText style={styles.guideCurrentText}>
+                {guideContent.text}
+              </PixelText>
+            </View>
+
+            <TouchableOpacity
+              style={styles.guideToggleBtn}
+              activeOpacity={0.85}
+              onPress={() => setShowFullGuide((prev) => !prev)}
+            >
+              <PixelText style={styles.guideToggleText}>
+                {showFullGuide ? '只看目前階段' : '查看完整操作說明'}
+              </PixelText>
+            </TouchableOpacity>
+
+            {showFullGuide ? (
+              <ScrollView
+                style={styles.guideFullList}
+                contentContainerStyle={styles.guideFullListContent}
+              >
+                {[
+                  '1. 走路累積步數：使用步數 HUD，達到 10 步後進入建築探索。',
+                  '2. 點擊建築：查看條件、摘要與線索；目前建築資料有 fogCleared 與 unlocked 狀態。',
+                  '3. 現場拍照：從右下角相機拍攝，照片會出現在背包相簿。',
+                  '4. 解鎖校史故事：已查看建築的 unlocked 與 historyStory 有內容時，可閱讀故事。',
+                ].map((item) => (
+                  <PixelText key={item} style={styles.guideFullItem}>
+                    {item}
+                  </PixelText>
+                ))}
+                <PixelText style={styles.guideFieldNote}>
+                  判斷欄位：steps、lastViewedBuilding、
+                  capturedPhotosCount、lastViewedBuilding.unlocked、
+                  lastViewedBuilding.historyStory。沒有對應資料時會顯示友善預設提示。
+                </PixelText>
+              </ScrollView>
+            ) : null}
+
+            <TouchableOpacity
+              style={styles.guideCloseBtn}
+              activeOpacity={0.85}
+              onPress={() => setShowGuideModal(false)}
+            >
+              <PixelText style={styles.guideCloseText}>關閉指南</PixelText>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
 
       {/* 全螢幕真實相機 Modal */}
       <Modal
@@ -737,6 +846,88 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: '900',
     color: '#2E3440',
+  },
+  guideModalOverlay: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: 'rgba(30, 34, 41, 0.55)',
+    paddingHorizontal: 24,
+  },
+  guideModalCard: {
+    width: '100%',
+    maxHeight: '82%',
+    backgroundColor: '#FFFFFF',
+    borderWidth: 4,
+    borderColor: '#2E3440',
+    borderBottomWidth: 8,
+    padding: 18,
+    gap: 12,
+  },
+  guideModalTitle: {
+    fontSize: 17,
+    fontWeight: '900',
+    color: '#2E3440',
+    textAlign: 'center',
+  },
+  guideCurrentBox: {
+    backgroundColor: '#DFE3EA',
+    borderWidth: 3,
+    borderColor: '#7B8494',
+    padding: 14,
+    gap: 8,
+  },
+  guideCurrentTitle: {
+    fontSize: 14,
+    fontWeight: '900',
+    color: '#2E3440',
+  },
+  guideCurrentText: {
+    fontSize: 12,
+    lineHeight: 19,
+    color: '#4A5162',
+  },
+  guideToggleBtn: {
+    backgroundColor: '#F3C969',
+    borderWidth: 3,
+    borderColor: '#2E3440',
+    paddingVertical: 10,
+    alignItems: 'center',
+  },
+  guideToggleText: {
+    fontSize: 13,
+    fontWeight: '900',
+    color: '#2E3440',
+  },
+  guideFullList: {
+    maxHeight: 250,
+  },
+  guideFullListContent: {
+    gap: 10,
+  },
+  guideFullItem: {
+    fontSize: 12,
+    lineHeight: 19,
+    color: '#4A5162',
+  },
+  guideFieldNote: {
+    fontSize: 11,
+    lineHeight: 18,
+    color: '#636B7E',
+    backgroundColor: '#ECEEF2',
+    padding: 10,
+  },
+  guideCloseBtn: {
+    backgroundColor: '#5C667A',
+    borderWidth: 3,
+    borderColor: '#2E3440',
+    paddingVertical: 11,
+    alignItems: 'center',
+  },
+  guideCloseText: {
+    fontSize: 14,
+    fontWeight: '900',
+    color: '#FFFFFF',
   },
   bottomRightGroup: {
     alignItems: 'flex-end',
