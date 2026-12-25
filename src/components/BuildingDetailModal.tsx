@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
+  Image,
   Modal,
   Pressable,
   ScrollView,
@@ -23,16 +24,59 @@ const CATEGORY_LABEL: Record<CampusBuilding['category'], string> = {
   sports: '運動場域',
 };
 
+const STORY_IMAGE_URIS: Record<string, string> = {
+  'bldg-wind-court':
+    'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQuYCyHGHmsQfSVR0KJClFJ6CyykcK8uFK3a_1CBX_QxfuTSguo9kDL6Sk&s=10',
+  'bldg-e': 'https://lis.stust.edu.tw/Sysid/lis/images/info.jpg',
+  'bldg-d':
+    'https://megapx-assets.dcard.tw/images/511f7058-93b6-44ec-b89c-9da50af4aa5f/1280.jpeg',
+  'bldg-a':
+    'https://megapx-assets.dcard.tw/images/53116976-fc9f-484e-adb8-fc35f9500a26/1280.jpeg',
+  'bldg-c':
+    'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQab13BWWErVHeHyGa3-jyUtDg2TrqMdAB8_16prpDlt-sScQF13sWaQlSQ&s=10',
+  'bldg-k': 'https://www.stust.edu.tw/tc/images/unit/acad_k.jpg',
+  'bldg-b': 'https://miro.medium.com/v2/resize:fit:1400/0*WHuDdkYilYcjNxfn.jpg',
+  'bldg-i': 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTcusP0Ui4b3Yi29x26ZzdJEZfEV47d9NFSmJhXRfr62qg5juA44XHjWic&s=10',
+  'bldg-j': 'https://live.staticflickr.com/3020/2813026989_a5bbe6149f_b.jpg',
+  'bldg-s': 'https://www.stust.edu.tw/tc/images/unit/acad_s.jpg',
+  'bldg-z': 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQH6i3ym_jthfbz-n41X3V9gbjJN4zKw7bcrQMGfFPxrA&s',
+  'bldg-l': 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRM69cozEqz8p5kIgkWAq2ZPxq_zE74XbhxRsWhc08ay_QOJyreY7SfU4Q&s=10',
+  'bldg-q': 'https://car-mech.stust.edu.tw/Sysid/car/DSC08585.JPG',
+  'bldg-r': 'https://car-mech.stust.edu.tw/Sysid/car/R1.jpg',
+  'bldg-v': 'https://attach.mobile01.com/attach/201411/mobile01-a95b095745ab3e3c4d0a4bfd35229eb8.jpg',
+  'bldg-m': 'https://genedu.stust.edu.tw/Sysid/genedu/images/%E7%AB%99%E5%85%A7%E7%94%A8%E5%9C%96/%E4%BA%BA%E6%96%87%E8%97%9D%E8%A1%93%E5%A4%A7%E6%A8%93.jpg',
+  'bldg-u': 'https://epc.stust.edu.tw/Sysid/epc/%E8%A1%9B%E7%94%9F%E4%BF%9D%E5%81%A5%E7%B5%84/files/heal/AED/image011.png',
+  'bldg-g': 'https://megapx-assets.dcard.tw/images/97bcbea0-6422-4af4-98c8-a42e286ea898/1280.jpeg',
+  'bldg-h6': 'https://portal.stust.edu.tw/giving/images/img-p4.jpg',
+  'bldg-h1': 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRc07UKQutTgzRfxENIjVV6ENtCdh9rGDdv97fMUQllPw&s',
+  'bldg-h2': 'https://dorm-osa.stust.edu.tw/Sysid/dorm/IMG_3912.JPG',
+  'bldg-f': 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQESfH7ZzJNLQffa8uUPxeLXSFUX1tYbY7MBZRlnkZr6R3qfWf868n0Dk0&s=10',
+  'bldg-y': 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSIVwMznfwN5lh-PV52eggosIy5gSPMH2edzFYbtQ3FtiTHN8-v_6HTBNko&s=10',
+  'bldg-n': 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQ1r2ywdc6E5EsyqH2mMEx1rFPMFDAM9YZAphFZofoqJMSYO34sppkpj0Q2&s=10',
+  'bldg-t': 'https://megapx-assets.dcard.tw/images/f3c3982b-9602-4031-ad20-ae1fb9ccdff3/1280.jpeg',
+  'bldg-w': 'https://file.popworld.cc/file/guide_image/109901_60a5c8b259f05.jpg'
+};
+
 export const BuildingDetailModal: React.FC<BuildingDetailModalProps> = ({
   visible,
   building,
   onClose,
 }) => {
+  const [loadedStoryImage, setLoadedStoryImage] = useState<{
+    uri: string;
+    aspectRatio: number;
+  } | null>(null);
+
   if (!building) {
     return null;
   }
 
   const isUnlocked = building.unlocked;
+  const storyImageUri = STORY_IMAGE_URIS[building.id] ?? null;
+  const storyImageAspectRatio =
+    loadedStoryImage?.uri === storyImageUri
+      ? loadedStoryImage.aspectRatio
+      : 1.5;
 
   return (
     <Modal
@@ -69,6 +113,22 @@ export const BuildingDetailModal: React.FC<BuildingDetailModalProps> = ({
             <Text style={styles.summary}>{building.summary}</Text>
 
             <View style={styles.section}>
+              {storyImageUri && (
+                <Image
+                  source={{ uri: storyImageUri }}
+                  style={[styles.storyImage, { aspectRatio: storyImageAspectRatio }]}
+                  resizeMode="contain"
+                  accessibilityLabel={`${building.name}圖片`}
+                  onLoad={({ nativeEvent: { source } }) => {
+                    if (source.width > 0 && source.height > 0) {
+                      setLoadedStoryImage({
+                        uri: storyImageUri,
+                        aspectRatio: source.width / source.height,
+                      });
+                    }
+                  }}
+                />
+              )}
               <Text style={styles.sectionTitle}>歷史與故事</Text>
               <Text style={styles.storyText}>
                 {isUnlocked
@@ -185,6 +245,11 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '800',
     color: '#2D3748',
+  },
+  storyImage: {
+    width: '100%',
+    borderRadius: 10,
+    backgroundColor: '#E2E8F0',
   },
   storyText: {
     fontSize: 15,
